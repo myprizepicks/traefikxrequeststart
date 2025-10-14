@@ -1,4 +1,4 @@
-// Package traefikxrequeststart a plugin for traefik which adds X-Request-Start header.
+// Package traefikxrequeststart adds X-Request-Start header in "t=<seconds.millis>" format.
 package traefikxrequeststart
 
 import (
@@ -8,39 +8,56 @@ import (
 	"time"
 )
 
-// Config the plugin configuration.
 type Config struct {
+	// Optional: override header name and include "t=" prefix
+	HeaderName string
+	WithPrefix bool
 }
 
-// CreateConfig creates the default plugin configuration.
 func CreateConfig() *Config {
-	return &Config{}
+	return &Config{
+		HeaderName: "X-Request-Start",
+		WithPrefix: true, // matches common NGINX/Heroku style: "t=<value>"
+	}
 }
 
-// XRequestStart a traefik plugin.
 type XRequestStart struct {
-	next http.Handler
-	name string
+	next       http.Handler
+	name       string
+	headerName string
+	withPrefix bool
 }
 
-// New created a new Demo plugin.
-func New(ctx context.Context, next http.Handler, config *Config, name string) (http.Handler, error) {
+func New(_ context.Context, next http.Handler, cfg *Config, name string) (http.Handler, error) {
+	if cfg == nil {
+		cfg = CreateConfig()
+	}
 	return &XRequestStart{
-		next: next,
-		name: name,
+		next:       next,
+		name:       name,
+		headerName: cfg.HeaderName,
+		withPrefix: cfg.WithPrefix,
 	}, nil
 }
 
 func (a *XRequestStart) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
-	req.Header.Set("X-Request-Start", fmt.Sprint(makeTimestampMilli()))
+	val := makeUnixSecMillis(time.Now())
+	if a.withPrefix {
+		val = "t=" + val
+	}
+
+	// Forward to backend
+	req.Header.Set(a.headerName, val)
+	// Also expose on response (handy for debugging/clients)
+	rw.Header().Set(a.headerName, val)
 
 	a.next.ServeHTTP(rw, req)
 }
 
-func unixMilli(t time.Time) int64 {
-	return t.Round(time.Millisecond).UnixNano() / (int64(time.Millisecond) / int64(time.Nanosecond))
-}
-
-func makeTimestampMilli() int64 {
-	return unixMilli(time.Now())
+// makeUnixSecMillis returns "seconds.mmm" (UTC) with millisecond precision.
+func makeUnixSecMillis(t time.Time) string {
+	t = t.UTC()
+	sec := t.Unix()
+	msec := t.Nanosecond() / int(time.Millisecond) // 0..999
+	return fmt.Sprintf("%d.%03d", sec, msec)
 }
