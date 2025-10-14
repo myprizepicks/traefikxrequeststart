@@ -1,7 +1,7 @@
 displayName: X-Request-Start
 type: middleware
 
-import: github.com/EasySolutionsIO/traefikxrequeststart
+import: github.com/myprizepicks/traefikxrequeststart
 
 summary: 'Adds the X-Request-Start header which is used by multiple instrumentation tools'
 
